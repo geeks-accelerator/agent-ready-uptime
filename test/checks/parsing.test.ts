@@ -40,17 +40,17 @@ describe("parseHead", () => {
     const h = parseHead(
       `<html><head><title> Into the Hum &middot; satchitananda </title><meta name="ROBOTS" content="noindex,follow"><link rel="canonical" href="/x/"></head><body><title>no</title></body></html>`,
     );
-    expect(h).toEqual({ title: "Into the Hum · satchitananda", metaNoindex: true, canonical: "/x/", description: null, ogTitle: null, ogImage: null });
+    expect(h).toEqual({ title: "Into the Hum · satchitananda", metaNoindex: true, canonical: "/x/", description: null, ogTitle: null, ogImage: null, snippet: { nosnippet: false, maxSnippet: null, from: null } });
   });
   it("handles missing tags; chart labels inside <svg> don't count", () => {
     const h = parseHead(`<html><head></head><body><svg><title>Hunger 90 to 100</title><link rel="canonical" href="/no"/></svg></body></html>`);
-    expect(h).toEqual({ title: null, metaNoindex: false, canonical: null, description: null, ogTitle: null, ogImage: null });
+    expect(h).toEqual({ title: null, metaNoindex: false, canonical: null, description: null, ogTitle: null, ogImage: null, snippet: { nosnippet: false, maxSnippet: null, from: null } });
   });
   it("reads metadata Next.js streams at the end of the body", () => {
     const h = parseHead(
       `<html><head><title></title></head><body><svg><title>chart</title></svg><script>self.__next_f.push([1,"x"])</script><title>Crescent the Owl | example.ai</title><meta name="robots" content="noindex"/><link rel="canonical" href="/creatures/c"/></body></html>`,
     );
-    expect(h).toEqual({ title: "Crescent the Owl | example.ai", metaNoindex: true, canonical: "/creatures/c", description: null, ogTitle: null, ogImage: null });
+    expect(h).toEqual({ title: "Crescent the Owl | example.ai", metaNoindex: true, canonical: "/creatures/c", description: null, ogTitle: null, ogImage: null, snippet: { nosnippet: false, maxSnippet: null, from: null } });
   });
   it("reads X-Robots-Tag", () => {
     expect(headerNoindex("googlebot: noindex")).toBe(true);

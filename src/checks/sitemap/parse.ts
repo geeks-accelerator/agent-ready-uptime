@@ -200,3 +200,42 @@ export function toIso(v: string | null | undefined): string | null {
 export function entryDate(e: SitemapEntry): string | null {
   return e.publishedAt ?? e.created ?? e.lastmod;
 }
+
+/**
+ * A sitemap whose dates were stamped at build time (Google: "avoid changing a page's date unless the
+ * content has substantially changed"; Bing: the commonest lastmod error is the sitemap's own date on
+ * every page). Stamped: at least `STAMPED.share` of at least `STAMPED.minPages` entries carry the same
+ * lastmod day, within `STAMPED.recentDays` of `now`. Future: lastmod dates past tomorrow. Counts and a
+ * day only.
+ */
+export const STAMPED = { share: 0.9, minPages: 20, recentDays: 2 } as const;
+
+export interface SitemapDates {
+  /** Entries with a lastmod. */
+  dated: number;
+  /** The shared day and its share, when stamped; null otherwise. */
+  stamped: { day: string; share: number } | null;
+  /** Entries whose lastmod is past tomorrow. */
+  future: number;
+}
+
+export function sitemapDates(entries: Array<Pick<SitemapEntry, "lastmod">>, now: number): SitemapDates {
+  const days = new Map<string, number>();
+  let dated = 0;
+  let future = 0;
+  for (const e of entries) {
+    const iso = toIso(e.lastmod);
+    if (!iso) continue;
+    dated++;
+    if (Date.parse(iso) > now + 2 * 86_400_000) future++;
+    const day = iso.slice(0, 10);
+    days.set(day, (days.get(day) ?? 0) + 1);
+  }
+  let stamped: SitemapDates["stamped"] = null;
+  if (dated >= STAMPED.minPages) {
+    const [day, n] = [...days].sort((a, b) => b[1] - a[1])[0]!;
+    const share = n / dated;
+    if (share >= STAMPED.share && Math.abs(Date.parse(`${day}T12:00:00Z`) - now) <= (STAMPED.recentDays + 0.5) * 86_400_000) stamped = { day, share: Math.round(share * 1000) / 1000 };
+  }
+  return { dated, stamped, future };
+}

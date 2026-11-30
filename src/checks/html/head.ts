@@ -1,4 +1,5 @@
 import { Parser } from "htmlparser2";
+import { hiddenShare } from "./text.js";
 
 export interface HeadInfo {
   /** Text of the first <title>, trimmed; null when missing. */
@@ -13,6 +14,65 @@ export interface HeadInfo {
   ogTitle: string | null;
   /** The share image: og:image, else twitter:image. */
   ogImage: string | null;
+  /** Snippet controls in <meta name="robots"|"googlebot"> (closed values, never the tag's text). */
+  snippet: SnippetRule;
+}
+
+/** Where a snippet rule came from: a robots meta tag, a googlebot-only meta tag, or the X-Robots-Tag header. */
+export type SnippetFrom = "meta" | "googlebot" | "header";
+
+/**
+ * Google's snippet controls (robots meta tag spec): `nosnippet` (and `none`) keep a page out of
+ * snippets and out of AI Overviews and AI Mode as direct input; `max-snippet:0` equals `nosnippet`;
+ * `max-snippet:-1` means no limit. When several apply, the more restrictive wins.
+ */
+export interface SnippetRule {
+  nosnippet: boolean;
+  /** Characters, from `max-snippet:[n]`; -1 for no limit; null when none is set. */
+  maxSnippet: number | null;
+  /** Where the deciding rule came from; null when there's none. */
+  from: SnippetFrom | null;
+}
+
+const NO_RULE: SnippetRule = { nosnippet: false, maxSnippet: null, from: null };
+
+/** One directive list ("noindex, max-snippet:50") as a snippet rule. */
+function snippetOfDirectives(text: string, from: SnippetFrom): SnippetRule {
+  let nosnippet = false;
+  let maxSnippet: number | null = null;
+  for (const raw of text.split(",")) {
+    const d = raw.trim().toLowerCase();
+    if (d === "nosnippet" || d === "none") nosnippet = true;
+    const m = /^max-snippet\s*:\s*(-?\d{1,7})$/.exec(d);
+    if (m) maxSnippet = maxSnippet === null ? Number(m[1]) : stricter(maxSnippet, Number(m[1]));
+  }
+  return nosnippet || maxSnippet !== null ? { nosnippet: nosnippet || maxSnippet === 0, maxSnippet, from } : NO_RULE;
+}
+
+/** The smaller limit, -1 (no limit) losing to any other. */
+const stricter = (a: number, b: number) => (a < 0 ? b : b < 0 ? a : Math.min(a, b));
+
+/** Two rules together: the more restrictive wins, and says where it came from. */
+export function combineSnippet(a: SnippetRule, b: SnippetRule): SnippetRule {
+  if (a.nosnippet || b.nosnippet) return a.nosnippet ? a : b;
+  if (a.maxSnippet === null) return b;
+  if (b.maxSnippet === null) return a;
+  return stricter(a.maxSnippet, b.maxSnippet) === a.maxSnippet ? a : b;
+}
+
+/**
+ * Snippet controls in an X-Robots-Tag header. Values may be scoped to a bot ("googlebot: nosnippet");
+ * only unscoped values and those for googlebot count (the rule is Google's).
+ */
+export function headerSnippet(value: string | string[] | undefined): SnippetRule {
+  if (!value) return NO_RULE;
+  let rule = NO_RULE;
+  for (const v of Array.isArray(value) ? value : [value]) {
+    const scoped = /^\s*([a-z0-9_-]+)\s*:(?!\s*-?\d)\s*(.*)$/i.exec(v);
+    if (scoped && scoped[1]!.toLowerCase() !== "googlebot") continue;
+    rule = combineSnippet(rule, snippetOfDirectives(scoped ? scoped[2]! : v, "header"));
+  }
+  return rule;
 }
 
 /**
@@ -26,7 +86,7 @@ export interface HeadInfo {
  * within <svg> (chart labels) don't count.
  */
 export function parseHead(html: string): HeadInfo {
-  const info: HeadInfo = { title: null, metaNoindex: false, canonical: null, description: null, ogTitle: null, ogImage: null };
+  const info: HeadInfo = { title: null, metaNoindex: false, canonical: null, description: null, ogTitle: null, ogImage: null, snippet: NO_RULE };
   let twitterImage: string | null = null;
   let inTitle = false;
   let titleText = "";
@@ -57,6 +117,7 @@ export function parseHead(html: string): HeadInfo {
           const metaName = (attrs.name ?? "").toLowerCase();
           if (metaName === "robots" || metaName === "googlebot") {
             if (/\bnoindex\b|\bnone\b/i.test(attrs.content ?? "")) info.metaNoindex = true;
+            info.snippet = combineSnippet(info.snippet, snippetOfDirectives(attrs.content ?? "", metaName === "googlebot" ? "googlebot" : "meta"));
           }
           const content = decodeEntities((attrs.content ?? "").trim()) || null;
           const property = (attrs.property ?? "").toLowerCase();
@@ -120,10 +181,29 @@ export interface PageMeta {
   invalid: number;
   /** <h1> elements. */
   h1: number;
+  /**
+   * Google may quote the page in search and in AI Overviews and AI Mode: no `nosnippet` (or `none`,
+   * or `max-snippet:0`) in the robots meta tags or the X-Robots-Tag header, and `data-nosnippet`
+   * covering less than `SNIPPET_HIDDEN_SHARE` of its text.
+   */
+  quotable: boolean;
+  /** A `max-snippet` limit in characters (-1: none) when one is set and the page is still quotable; else null. Google gives no "too small". */
+  snippetLimit: number | null;
+  /** Where the deciding snippet rule came from; null when there's none and `data-nosnippet` decided or nothing did. */
+  snippetFrom: SnippetFrom | null;
+  /** The share of the page's text inside `data-nosnippet` (span, div, section), 0 to 1. */
+  hiddenShare: number;
 }
 
-export function pageMeta(html: string, head: HeadInfo = parseHead(html)): PageMeta {
+/** `data-nosnippet` over at least this share of a page's text keeps it from being quoted. */
+export const SNIPPET_HIDDEN_SHARE = 0.5;
+
+/** A page's machine-facing facts. `robotsHeader` is the response's X-Robots-Tag (the browser view has none). */
+export function pageMeta(html: string, head: HeadInfo = parseHead(html), robotsHeader?: string | string[]): PageMeta {
   const ld = jsonLd(html);
+  const rule = combineSnippet(head.snippet, headerSnippet(robotsHeader));
+  const hidden = hiddenShare(html);
+  const quotable = !rule.nosnippet && hidden < SNIPPET_HIDDEN_SHARE;
   return {
     description: head.description !== null,
     ogTitle: head.ogTitle !== null,
@@ -131,19 +211,33 @@ export function pageMeta(html: string, head: HeadInfo = parseHead(html)): PageMe
     types: ld.types,
     invalid: ld.invalid,
     h1: (html.match(/<h1[\s>]/gi) ?? []).length,
+    quotable,
+    snippetLimit: quotable ? rule.maxSnippet : null,
+    snippetFrom: rule.from,
+    hiddenShare: hidden,
   };
 }
 
-/** Names for what a page shows ("description", "og:image", "type:Organization"), for the seen set. */
+/** Names for what a page shows ("description", "og:image", "type:Organization", "quotable"), for the seen set. */
 export function metaKeys(m: PageMeta): string[] {
-  return [...(m.description ? ["description"] : []), ...(m.ogTitle ? ["og:title"] : []), ...(m.ogImage ? ["og:image"] : []), ...m.types.map((t) => `type:${t}`), ...(m.h1 > 0 ? ["h1"] : [])];
+  return [...(m.description ? ["description"] : []), ...(m.ogTitle ? ["og:title"] : []), ...(m.ogImage ? ["og:image"] : []), ...m.types.map((t) => `type:${t}`), ...(m.h1 > 0 ? ["h1"] : []), ...(m.quotable ? ["quotable"] : [])];
 }
 
 /** Words for a metaKeys name, for alerts. */
 export function metaKeyLabel(k: string): string {
   if (k === "og:image") return "share image (og:image)";
   if (k === "h1") return "main heading (h1)";
+  if (k === "quotable") return "permission to quote it in search and AI answers";
   return k.startsWith("type:") ? `structured data ${k.slice(5)}` : k;
+}
+
+/** Where a page lost being quotable, in a few words ("nosnippet in the X-Robots-Tag header"). */
+export function unquotableWhy(m: Pick<PageMeta, "quotable" | "snippetFrom" | "hiddenShare">): string | null {
+  if (m.quotable) return null;
+  if (m.snippetFrom === "header") return "nosnippet in the X-Robots-Tag header";
+  if (m.snippetFrom === "googlebot") return "nosnippet in the googlebot meta tag";
+  if (m.snippetFrom === "meta") return "nosnippet in the robots meta tag";
+  return `data-nosnippet over ${Math.round(m.hiddenShare * 100)}% of its text`;
 }
 
 /**

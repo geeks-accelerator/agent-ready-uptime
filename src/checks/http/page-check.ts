@@ -123,7 +123,7 @@ export function evaluate(res: FetchResult, checkedAt: string, opts: PageCheckOpt
 
   if (isHtml && opts.seoChecks !== false && res.error === null && res.statusCode !== null && res.statusCode < 400) {
     const head = parseHead(bodyText);
-    meta = pageMeta(bodyText, head);
+    meta = pageMeta(bodyText, head, res.headers["x-robots-tag"]);
     title = head.title;
     hasTitle = head.title !== null;
     noindex = head.metaNoindex || headerNoindex(res.headers["x-robots-tag"]);

@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.12.0
+
+- Snippet controls, Google's way (its robots meta tag spec): `parseHead` reads `nosnippet`, `none` and `max-snippet:[n]` from the robots and googlebot meta tags into `HeadInfo.snippet`, and `headerSnippet()` reads them from `X-Robots-Tag` (unscoped and googlebot-scoped values only). When several apply, the more restrictive wins (`combineSnippet`); `max-snippet:0` equals `nosnippet`, `-1` means no limit.
+- `PageMeta.quotable`: Google may quote the page in search and in AI Overviews and AI Mode (no `nosnippet`, and `data-nosnippet` over less than `SNIPPET_HIDDEN_SHARE` of its text). `snippetLimit` keeps a `max-snippet` as a number (Google gives no "too small", so it's never called ineligible), `snippetFrom` says where the rule came from (`meta`, `googlebot`, `header`), `hiddenShare` is the text share inside `data-nosnippet`. `pageMeta(html, head, robotsHeader)` takes the header; `pageCheck` passes it. `metaKeys` names `quotable`, so a page that loses it reads like a lost tag; `unquotableWhy()` says where.
+- `checks/html/text`: `visibleText()` (what a reader sees, split into quotable and `data-nosnippet` text; only `span`, `div` and `section` count, as Google says), `hiddenShare()`, and `contentHash()`: a 16-character fingerprint of a page's quotable text with dates, times and copyright years taken out, so a date stamp isn't a change. Only the hash is ever kept.
+- `sitemapDates(entries, now)`: a sitemap whose `lastmod` was stamped on every page at build time (`STAMPED`: 90% of at least 20 dated entries on one recent day), and dates in the future.
+
 ## 0.11.1
 
 - `judgeChain` never calls a redirect to an address with a query `temporary`: a shortcut to a view (`/trending` → `/?sort=hot`) is temporary on purpose, not a page that moved. More than one redirect is still a `chain`.
