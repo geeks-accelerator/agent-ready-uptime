@@ -1,6 +1,6 @@
 import { describeToolChange } from "./checks/mcp/diff.js";
 import { describeRecordChange } from "./checks/net/dns.js";
-import { lasted } from "./checks/format.js";
+import { dayWords, lasted } from "./checks/format.js";
 import { addFailure, bucketFor, confirmChange, confirmWords, daysUntil, DOMAIN_BUCKETS, isDown, NO_STREAK, SSL_BUCKETS } from "./checks/rules.js";
 import { judgeRegistration, type RegistrationState } from "./checks/domain/registration.js";
 import type { TargetState } from "./state.js";
@@ -51,7 +51,7 @@ export function alertDetail(a: Alert, format: TimeFormat): string | null {
   if (!a.when) return [a.detail, confirmed].filter(Boolean).join(" ") || null;
   const ms = Date.parse(a.when.at);
   const unix = Math.floor(ms / 1000);
-  const utc = a.when.show === "time" ? `${a.when.at.slice(11, 16)} UTC` : a.when.at.slice(0, 10);
+  const utc = a.when.show === "time" ? `${a.when.at.slice(11, 16)} UTC` : dayWords(a.when.at);
   const written =
     format === "discord" ? `<t:${unix}:${a.when.show === "time" ? "t" : "D"}>` : format === "slack" ? `<!date^${unix}^${a.when.show === "time" ? "{time}" : "{date_short}"}|${utc}>` : utc;
   return [a.detail, `${a.when.word} ${written}.`, confirmed].filter(Boolean).join(" ");

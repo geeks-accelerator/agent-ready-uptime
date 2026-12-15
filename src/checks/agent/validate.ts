@@ -6,6 +6,7 @@
  * needs from it. Pure functions; `checkPage` applies them when a target's
  * `expect` is set, failing like a missing keyword does.
  */
+import { dayWords } from "../format.js";
 import { hostOf, isHttpUrl } from "../url.js";
 
 export type AgentFileKind =
@@ -125,7 +126,7 @@ function securityTxt(body: string): AgentFileVerdict {
   const at = Date.parse(expires[0]![2]!);
   if (Number.isNaN(at)) return bad("security_txt", "bad_expires", `Expires "${expires[0]![2]}" isn't a date`);
   const iso = new Date(at).toISOString();
-  return ok(`expires ${iso.slice(0, 10)}`, { expiresAt: iso });
+  return ok(`expires ${dayWords(iso)}`, { expiresAt: iso });
 }
 
 function llmsTxt(body: string, contentType: string | null): AgentFileVerdict {

@@ -99,7 +99,7 @@ describe("alerts", () => {
     expect((discordPayload(up) as { embeds: Array<{ description: string }> }).embeds[0]!.description).toContain(`Down for 7 minutes. Since <t:${unix}:t>.`);
     expect((slackPayload(up) as { text: string }).text).toContain(`Since <!date^${unix}^{time}|07:32 UTC>.`);
     const expiring: Alert = { ...up, kind: "expiring", title: "Ex's TLS certificate expires in 3 days", detail: null, when: { at: "2026-11-22T12:00:00Z", word: "On", show: "date" } };
-    expect(alertDetail(expiring, "utc")).toBe("On 2026-11-22.");
+    expect(alertDetail(expiring, "utc")).toBe("On Nov 22, 2026.");
     expect((discordPayload(expiring) as { embeds: Array<{ description: string }> }).embeds[0]!.description).toContain(`On <t:${Date.parse("2026-11-22T12:00:00Z") / 1000}:D>.`);
     // The site's words stay escaped on Slack; only our date markup is markup.
     const hostile: Alert = { ...up, detail: "<!channel> & <x>" };

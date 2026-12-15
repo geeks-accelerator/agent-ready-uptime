@@ -11,6 +11,11 @@ export function ms(v: number | null | undefined, opts: { exact?: boolean } = {})
   return `${v >= 9_950 ? Math.round(v / 1000) : (Math.round(v / 100) / 10).toFixed(1)} s`;
 }
 
+/** "Jun 13, 2027": a timestamp's UTC day, always with its year, so the words never change as time passes. */
+export function dayWords(iso: string): string {
+  return new Date(iso).toLocaleDateString("en-US", { timeZone: "UTC", month: "short", day: "numeric", year: "numeric" });
+}
+
 /** "7 minutes", "2 hours 5 minutes", "3 days 4 hours": how long something lasted. */
 export function lasted(ms: number): string {
   const m = Math.max(1, Math.round(ms / 60_000));

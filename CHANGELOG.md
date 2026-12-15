@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.12.1
+
+- Expiry dates are written for reading: security.txt's summary says "expires Jun 13, 2027", and a certificate's or domain's expiry alert "On Jun 13, 2027", where both had "2027-06-13" (`dayWords` in `checks/format`). `expiresAt` is unchanged, an ISO timestamp.
+
 ## 0.12.0
 
 - Snippet controls, Google's way (its robots meta tag spec): `parseHead` reads `nosnippet`, `none` and `max-snippet:[n]` from the robots and googlebot meta tags into `HeadInfo.snippet`, and `headerSnippet()` reads them from `X-Robots-Tag` (unscoped and googlebot-scoped values only). When several apply, the more restrictive wins (`combineSnippet`); `max-snippet:0` equals `nosnippet`, `-1` means no limit.

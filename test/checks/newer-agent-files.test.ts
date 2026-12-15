@@ -15,6 +15,10 @@ describe("the newer agent files", () => {
     expect(validateAgentFile("api_catalog", "nope", "text/plain", site).reason).toBe("not_json");
   });
 
+  it("reads security.txt's expiry, in words and as a timestamp", () => {
+    expect(validateAgentFile("security_txt", "Contact: mailto:security@example.com\nExpires: 2027-06-13T23:30:00Z\n", "text/plain", site)).toMatchObject({ error: null, summary: "expires Jun 13, 2027", expiresAt: "2027-06-13T23:30:00.000Z" });
+  });
+
   it("grades an agent skills index", () => {
     expect(validateAgentFile("skills_index", JSON.stringify({ skills: [{ name: "a" }, { name: "b" }] }), json, site).summary).toBe("2 skills");
     expect(validateAgentFile("skills_index", JSON.stringify({ skills: [{ description: "no name" }] }), json, site).reason).toBe("no_skills");
