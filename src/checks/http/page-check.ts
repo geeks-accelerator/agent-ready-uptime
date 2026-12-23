@@ -146,7 +146,7 @@ export function evaluate(res: FetchResult, checkedAt: string, opts: PageCheckOpt
 
   if (res.error) {
     error = res.error;
-    errorDetail = res.errorMessage;
+    errorDetail = isBotCheck(res.error) ? describeError(res.error, status) : res.errorMessage;
   } else if (status !== null && status >= 520 && status <= 530 && viaCloudflare) {
     error = "cloudflare_origin_unreachable";
     errorDetail = describeError(error, status);
@@ -275,9 +275,13 @@ export function syntheticResult(
   };
 }
 
+/** A bot check answered instead of the site: it says the checker was stopped, nothing about the page a reader gets. */
+export const isBotCheck = (error: string | null): boolean => error === "cloudflare_challenge" || error === "siteground_challenge";
+
 export function describeError(code: string, status: number | null): string {
   if (code === "cloudflare_origin_unreachable") return `Cloudflare ${status}: origin unreachable`;
   if (code === "cloudflare_challenge") return `Cloudflare bot challenge (${status}); allow the monitor's User-Agent in WAF`;
+  if (code === "siteground_challenge") return `SiteGround bot check (${status}); ask SiteGround support to allow the monitor`;
   if (code.startsWith("http_")) return `HTTP ${status ?? "no status"}`;
   return TRANSPORT_TEXT[code] ?? code.replace(/_/g, " ");
 }

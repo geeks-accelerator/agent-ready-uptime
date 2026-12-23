@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.13.0
+
+- SiteGround's bot check is recognised (`sg-captcha: challenge`, an HTTP 202 with a page that refreshes to its captcha). It read as the site's own page: up, but tiny, untitled and `noindex`. `fetchUrl` now answers `error: "siteground_challenge"` for it, so a page check fails with "SiteGround bot check (202)" and reads no title, tags or `noindex` from it, and a sitemap or an agent file says the same in place of "not XML".
+- `isBotCheck(error)`: Cloudflare's or SiteGround's check answered instead of the site, so a caller can tell "the checker was stopped" from a broken page.
+
 ## 0.12.1
 
 - Expiry dates are written for reading: security.txt's summary says "expires Jun 13, 2027", and a certificate's or domain's expiry alert "On Jun 13, 2027", where both had "2027-06-13" (`dayWords` in `checks/format`). `expiresAt` is unchanged, an ISO timestamp.

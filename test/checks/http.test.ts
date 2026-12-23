@@ -2,7 +2,8 @@ import http from "node:http";
 import { type AddressInfo } from "node:net";
 import { describe, expect, it } from "vitest";
 import { fetchUrl, isPrivateAddress } from "../../src/checks/http/request.js";
-import { checkPage, describeError } from "../../src/checks/http/page-check.js";
+import { checkPage, describeError, isBotCheck } from "../../src/checks/http/page-check.js";
+import { fetchSitemap } from "../../src/checks/sitemap/fetch.js";
 import { siteOrigins } from "../../src/checks/url.js";
 import { testServer } from "../../src/checks/testing/servers.js";
 import { ms } from "../../src/checks/format.js";
@@ -44,6 +45,31 @@ describe("checkPage", () => {
       server.closeAllConnections();
       await new Promise<void>((ok) => server.close(() => ok()));
     }
+  });
+});
+
+describe("bot checks", () => {
+  // What SiteGround answered our own monitor with (2026-12-22), its address and time taken out.
+  const captcha = { status: 202, headers: { "content-type": "text/html", "sg-captcha": "challenge", "x-robots-tag": "noindex" }, body: '<html><head><link rel="icon" href="data:;"><meta http-equiv="refresh" content="0;/.well-known/sgcaptcha/?r=%2F&y=ipr"></meta></head></html>' };
+
+  it("never reads SiteGround's as the site's page", async () => {
+    const srv = await testServer({ "/": captcha, "/robots.txt": captcha, "/sitemap.xml": captcha, "/busy": { status: 202, headers: { "content-type": "text/html" }, body: "<title>Accepted</title>" } });
+    try {
+      const r = await checkPage(`${srv.url}/`);
+      expect(r).toMatchObject({ ok: false, statusCode: 202, error: "siteground_challenge", errorDetail: "SiteGround bot check (202); ask SiteGround support to allow the monitor", hasTitle: null, noindex: null, canonicalOk: null, meta: null });
+      expect(describeError(r.error!, r.statusCode)).toBe(r.errorDetail);
+      expect((await checkPage(`${srv.url}/robots.txt`, { expect: "robots_txt" })).error).toBe("siteground_challenge");
+      expect(await fetchSitemap(`${srv.url}/sitemap.xml`)).toMatchObject({ ok: false, error: "siteground_challenge" });
+      expect((await fetchUrl(`${srv.url}/`, { readBody: false })).error).toBe("siteground_challenge");
+      // A site's own 202 is still its page.
+      expect(await checkPage(`${srv.url}/busy`)).toMatchObject({ ok: true, title: "Accepted" });
+    } finally {
+      await srv.close();
+    }
+  });
+
+  it("tells a bot check from a broken page", () => {
+    expect(["siteground_challenge", "cloudflare_challenge", "http_403", "timeout", null].map(isBotCheck)).toEqual([true, true, false, false, false]);
   });
 });
 

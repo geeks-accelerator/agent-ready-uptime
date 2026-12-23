@@ -66,6 +66,8 @@ export type TransportError =
   | "too_many_redirects"
   /** A redirect left the hosts `stayOn` allows; `finalUrl` is where it pointed, not fetched. */
   | "redirect_off_host"
+  /** SiteGround's bot check answered instead of the page (HTTP 202, `sg-captcha: challenge`): nothing in it is the site's. */
+  | "siteground_challenge"
   | "invalid_url";
 
 export interface Timings {
@@ -399,8 +401,9 @@ export async function fetchUrl(url: string, opts: FetchOptions = {}): Promise<Fe
       bytes: res.bytes,
       wireBytes: res.wireBytes,
       truncated: res.truncated,
-      error: res.error,
-      errorMessage: res.errorMessage,
+      ...(res.error === null && headerValue(res.headers["sg-captcha"]) === "challenge"
+        ? { error: "siteground_challenge" as const, errorMessage: "SiteGround's bot check answered instead of the page" }
+        : { error: res.error, errorMessage: res.errorMessage }),
       tls: firstTls,
     };
   }
